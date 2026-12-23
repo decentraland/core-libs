@@ -144,6 +144,42 @@ export function requireCanonicalField<P extends Record<string, unknown> = Record
 }
 
 /**
+ * Rejects requests whose `field` is one of `values` — the deny-list mirror of
+ * {@link requireCanonicalField}.
+ *
+ * ```ts
+ * // Refuse the comms handshake the explorer auto-signs, on a route that is not a comms handshake.
+ * metadataValidator: rejectCanonicalField('intent', 'dcl:explorer:comms-handshake')
+ * ```
+ *
+ * A request where `field` is absent passes: it is not claiming any of the refused values. A present
+ * but non-canonical value — or one delivered under a folded key, `{"Intent": ...}` — is rejected
+ * rather than compared, so a re-spelled key or value cannot read as absent and slip through. Only
+ * the listed values are refused; any other value passes, so legitimate callers that send their own
+ * `field` value, or none, are untouched.
+ *
+ * This is the primitive behind both the scene-signer gate ({@link rejectIfSigner}) and the
+ * intent-confusion gate a service composes to refuse a signature auto-signed for another purpose:
+ * because the signed-fetch payload binds neither host nor body, a signature the explorer emits for
+ * one intent can otherwise be replayed to any route that does not refuse that intent.
+ *
+ * @param field - Metadata property name to gate on.
+ * @param values - Canonical values to refuse.
+ * @returns A predicate that is false for those values and for a non-canonical / folded field.
+ * @throws Error at construction when called with no values, or a non-string, empty or
+ * non-canonical one.
+ */
+export function rejectCanonicalField<P extends Record<string, unknown> = Record<string, unknown>>(
+  field: string,
+  ...values: string[]
+): MetadataPredicate<P> {
+  assertCanonicalArguments('rejectCanonicalField', values)
+  const canonical = canonicalField<P>(field)
+
+  return (metadata: P): boolean => canonical(metadata) && !values.includes(ownField(metadata, field) as string)
+}
+
+/**
  * Rejects requests whose `signer` is one of `signers` — the "this endpoint is not for scenes" gate.
  *
  * ```ts
@@ -161,10 +197,10 @@ export function requireCanonicalField<P extends Record<string, unknown> = Record
 export function rejectIfSigner<P extends Record<string, unknown> = Record<string, unknown>>(
   ...signers: string[]
 ): MetadataPredicate<P> {
+  // Asserted here as well as inside so the error names the helper the caller actually used.
   assertCanonicalArguments('rejectIfSigner', signers)
-  const canonical = canonicalField<P>(SIGNER)
 
-  return (metadata: P): boolean => canonical(metadata) && !signers.includes(ownField(metadata, SIGNER) as string)
+  return rejectCanonicalField<P>(SIGNER, ...signers)
 }
 
 /**

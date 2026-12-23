@@ -3,7 +3,13 @@ import { OPERATION_FORMAT, SERVICE_FORMAT } from '@dcl/crypto'
 import createAuthChainHeaders from './createAuthChainHeaders'
 import RequestError from './errors'
 import { verifyIdentity } from './internal-verification'
-import { canonicalField, rejectIfSigner, requireCanonicalField, requireSigner } from './metadataValidators'
+import {
+  canonicalField,
+  rejectCanonicalField,
+  rejectIfSigner,
+  requireCanonicalField,
+  requireSigner
+} from './metadataValidators'
 import { authorizeVerifiedRequest } from './scoped-authorization'
 import {
   AUTH_CHAIN_HEADER_PREFIX,
@@ -51,6 +57,7 @@ export {
   createAuthChainHeaders,
   createPayload,
   canonicalField,
+  rejectCanonicalField,
   rejectIfSigner,
   requireCanonicalField,
   requireSigner,

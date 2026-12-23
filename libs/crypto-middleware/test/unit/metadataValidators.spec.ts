@@ -1,6 +1,13 @@
-import { canonicalField, rejectIfSigner, requireCanonicalField, requireSigner } from '../../src/metadataValidators'
+import {
+  canonicalField,
+  rejectCanonicalField,
+  rejectIfSigner,
+  requireCanonicalField,
+  requireSigner
+} from '../../src/metadataValidators'
 
 const SCENE = 'decentraland-kernel-scene'
+const HANDSHAKE = 'dcl:explorer:comms-handshake'
 
 describe('canonicalField', () => {
   let predicate: ReturnType<typeof canonicalField>
@@ -89,6 +96,86 @@ describe('rejectIfSigner', () => {
   describe('when constructed with a non-canonical signer', () => {
     it('should throw rather than build a predicate that can never fire', () => {
       expect(() => rejectIfSigner('Decentraland-Kernel-Scene')).toThrow('expects canonical')
+    })
+  })
+})
+
+describe('rejectCanonicalField', () => {
+  // The intent-confusion gate: the explorer auto-signs this intent on every realm connect, over a
+  // payload that binds neither host nor body, so the signature can be replayed to any route that
+  // does not refuse it. A route composes this to refuse exactly that ambient intent.
+  let predicate: ReturnType<typeof rejectCanonicalField>
+
+  beforeEach(() => {
+    predicate = rejectCanonicalField('intent', HANDSHAKE)
+  })
+
+  describe('when the field is absent', () => {
+    it('should pass, since the request claims none of the refused values', () => {
+      expect(predicate({})).toBe(true)
+    })
+  })
+
+  describe('when the field is a different canonical value', () => {
+    it('should pass, leaving other intents untouched', () => {
+      expect(predicate({ intent: 'dcl:builder' })).toBe(true)
+    })
+  })
+
+  describe('when the field is exactly a refused value', () => {
+    it('should fail', () => {
+      expect(predicate({ intent: HANDSHAKE })).toBe(false)
+    })
+  })
+
+  describe.each([
+    ['mixed case', 'DCL:Explorer:Comms-Handshake'],
+    ['a single flipped character', 'dcl:explorer:comms-Handshake'],
+    ['a leading space', ' dcl:explorer:comms-handshake']
+  ])('when a refused value is re-spelled in %s', (_case, intent) => {
+    it('should fail rather than read as a different intent and slip through', () => {
+      expect(predicate({ intent })).toBe(false)
+    })
+  })
+
+  describe.each([
+    ['a re-cased key', { Intent: HANDSHAKE }],
+    ['an upper-cased key', { INTENT: HANDSHAKE }],
+    ['the canonical key alongside a re-cased one', { intent: 'dcl:builder', Intent: HANDSHAKE }]
+  ])('when the metadata carries %s', (_case, metadata) => {
+    it('should be refused rather than read as absent', () => {
+      expect(predicate(metadata)).toBe(false)
+    })
+  })
+
+  describe('when the field exists only on the prototype', () => {
+    it('should pass, since the request declared no own intent', () => {
+      const inherited = Object.create({ intent: HANDSHAKE }) as Record<string, unknown>
+      expect(predicate(inherited)).toBe(true)
+    })
+  })
+
+  describe('when refusing several values at once', () => {
+    it('should fail for any listed value and pass for others', () => {
+      const multi = rejectCanonicalField('intent', HANDSHAKE, 'dcl:explorer:another')
+      expect(multi({ intent: HANDSHAKE })).toBe(false)
+      expect(multi({ intent: 'dcl:explorer:another' })).toBe(false)
+      expect(multi({ intent: 'dcl:builder' })).toBe(true)
+    })
+  })
+
+  describe('when constructed with no values', () => {
+    it('should throw at wiring time', () => {
+      expect(() => rejectCanonicalField('intent')).toThrow('requires at least one value')
+    })
+  })
+
+  describe.each([
+    ['a non-canonical value', 'DCL:Explorer:Comms-Handshake', 'expects canonical'],
+    ['an empty string', '', 'expects non-empty string values']
+  ])('when constructed with %s', (_case, value, message) => {
+    it('should throw a configuration error naming the helper', () => {
+      expect(() => rejectCanonicalField('intent', value)).toThrow(`rejectCanonicalField() ${message}`)
     })
   })
 })
