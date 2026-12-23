@@ -232,7 +232,7 @@ The library performs no canonicalization of its own: `verifyMetadata` parses the
 Because the library canonicalizes nothing, a field compared by equality needs the non-canonical case refused before the comparison, or a re-spelled value reads as something the request is not. Three predicates cover that:
 
 ```ts
-import { rejectIfSigner, requireSigner, requireCanonicalField } from '@dcl/crypto-middleware'
+import { rejectCanonicalField, rejectIfSigner, requireSigner, requireCanonicalField } from '@dcl/crypto-middleware'
 
 // "not for scenes" — absent `signer` passes; a re-spelled one is refused, not compared
 wellKnownComponents({ metadataValidator: rejectIfSigner('decentraland-kernel-scene') })
@@ -240,17 +240,21 @@ wellKnownComponents({ metadataValidator: rejectIfSigner('decentraland-kernel-sce
 // "only for scenes" — fails closed on absent, non-canonical, or unlisted
 wellKnownComponents({ metadataValidator: requireSigner('decentraland-kernel-scene', 'dcl:authoritative-server') })
 
-// any other field
+// require a specific value of any field
 wellKnownComponents({ metadataValidator: requireCanonicalField('intent', 'dcl:explorer:comms-handshake') })
+
+// refuse a specific value of any field — absent passes, every other value passes; the deny-list
+// counterpart to requireCanonicalField, and the generalization of rejectIfSigner
+wellKnownComponents({ metadataValidator: rejectCanonicalField('intent', 'dcl:explorer:comms-handshake') })
 ```
 
-All four refuse a key that case-folds to the field without being spelled exactly that — `{"Signer": …}` is rejected by `rejectIfSigner('…')` rather than read as "no signer". Without that, a predicate would answer *allowed* for metadata visibly declaring the signer it exists to refuse. The value is never rewritten; the request is refused.
+All five refuse a key that case-folds to the field without being spelled exactly that — `{"Signer": …}` is rejected by `rejectIfSigner('…')` rather than read as "no signer". Without that, a predicate would answer *allowed* for metadata visibly declaring the signer it exists to refuse. The value is never rewritten; the request is refused.
 
-All four read fields as **own properties**. That matters: a plain `m.field` read walks the prototype chain, so a polluted `Object.prototype` can satisfy an equality check with a value no client ever sent. Compare through `requireCanonicalField` rather than writing `m.field === '...'` yourself.
+All five read fields as **own properties**. That matters: a plain `m.field` read walks the prototype chain, so a polluted `Object.prototype` can satisfy an equality check with a value no client ever sent. Compare through `requireCanonicalField` rather than writing `m.field === '...'` yourself.
 
 `canonicalField(name)` checks form only — it passes when the field is absent and fails when present but not a trimmed-lowercase string. Use it when you are not comparing the value; when you are, use `requireCanonicalField`.
 
-`rejectIfSigner`, `requireSigner` and `requireCanonicalField` throw at construction if handed a non-string, empty, or non-canonical value, so a predicate that could never match is a startup error rather than a silent gap.
+`rejectCanonicalField`, `rejectIfSigner`, `requireSigner` and `requireCanonicalField` throw at construction if handed a non-string, empty, or non-canonical value, so a predicate that could never match is a startup error rather than a silent gap.
 
 None of this runs unless you compose it in — the library still has no opinion about which fields exist or what their values mean.
 
