@@ -1,10 +1,33 @@
 import type { Wearable } from '@dcl/schemas'
 import { EntityType, WearableCategory } from '@dcl/schemas'
 import { entityParameters, skinMaxSizeInMb } from './ADR51'
-import { ADR_45_TIMESTAMP, LEGACY_CONTENT_MIGRATION_TIMESTAMP } from './timestamps'
+import { ADR_45_TIMESTAMP, ADR_51_ENTITY_FILE_TIMESTAMP, LEGACY_CONTENT_MIGRATION_TIMESTAMP } from './timestamps'
 import { OK, validationFailed } from '../types'
 import { calculateDeploymentSize } from '.'
-import type { ContentValidatorComponents, DeploymentToValidate, ValidateFn, ValidationResponse } from '../types'
+import type {
+  ContentValidatorComponents,
+  DeploymentToValidate,
+  ExternalCalls,
+  ValidateFn,
+  ValidationResponse
+} from '../types'
+
+/**
+ * The byte size of the entity file itself (the JSON holding the pointers and all metadata), which is
+ * stored and uploaded under the entity's own hash (entity.id). Prefers the uploaded bytes (present on
+ * the deploy/sync path, where the whole bundle is in `files`) and falls back to the stored size for an
+ * already-persisted entity. Returns undefined if neither is available, so the caller fails the
+ * deployment rather than silently undercount — matching how calculateDeploymentSize treats a content
+ * file whose size it cannot resolve.
+ */
+async function fetchEntityFileSize(
+  deployment: DeploymentToValidate,
+  externalCalls: ExternalCalls
+): Promise<number | undefined> {
+  const uploaded = deployment.files.get(deployment.entity.id)
+  if (uploaded) return uploaded.byteLength
+  return externalCalls.fetchContentFileSize(deployment.entity.id)
+}
 
 /** Validate that the full request size is within limits
  *
@@ -35,6 +58,20 @@ export function createSizeValidateFn(components: ContentValidatorComponents): Va
       const result = await calculateDeploymentSize(deployment, components.externalCalls)
       if (typeof result === 'string') return validationFailed(result)
       totalSize = result
+
+      // ADR-51: from ADR_51_ENTITY_FILE_TIMESTAMP on, also count the entity file itself.
+      // calculateDeploymentSize sums only the referenced content files, so the entity file — the
+      // pointers plus all metadata, never a content file and unbounded by the metadata schemas —
+      // contributed zero bytes and let an entity many times over its cap pass this check. Entities
+      // deployed before the timestamp keep validating under the old rule, so nothing already deployed
+      // (or syncing in from before activation) is newly rejected.
+      if (entity.timestamp > ADR_51_ENTITY_FILE_TIMESTAMP) {
+        const entityFileSize = await fetchEntityFileSize(deployment, components.externalCalls)
+        if (entityFileSize === undefined) {
+          return validationFailed(`Couldn't fetch the entity file with hash: ${entity.id}`)
+        }
+        totalSize += entityFileSize
+      }
     } else {
       totalSize = Array.from(deployment.files.values()).reduce((acc, file) => acc + file.byteLength, 0)
     }
