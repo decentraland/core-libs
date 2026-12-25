@@ -74,6 +74,19 @@ export const ADR_290_REJECTED_TIMESTAMP = parseTimestamp(
 export const PROFILE_IDENTITY_TIMESTAMP = parseTimestamp(process.env.PROFILE_IDENTITY_TIMESTAMP, 1786579200000)
 
 /**
+ * ADR-51: the entity file itself (pointers + metadata) counts toward the per-pointer size cap from
+ * this timestamp on. Entities deployed before it keep validating under the old rule, where only the
+ * referenced content files were counted and the entity file was free — which let metadata (never a
+ * content file, and unbounded by the schemas) bypass the cap. Defaults to a future date so the new
+ * rule can be rolled out without rejecting anything already deployed; override via env to change it.
+ * The value must be the same on every node, and every node must run a version with this rule by then:
+ * otherwise some accept an over-cap entity that others reject on sync, and they serve different content.
+ * 1801440000000 = 2027-02-01T00:00:00Z
+ * @public
+ */
+export const ADR_51_ENTITY_FILE_TIMESTAMP = parseTimestamp(process.env.ADR_51_ENTITY_FILE_TIMESTAMP, 1801440000000)
+
+/**
  * DCL Launch Day
  * @public
  */
