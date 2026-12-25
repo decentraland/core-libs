@@ -89,6 +89,8 @@ The validator performs the following checks on entity deployments:
 | Store | 1 MB | |
 | Outfits | 1 MB | |
 
+The size of a deployment is the sum of its referenced content files. For entities with a timestamp after 2027-02-01T00:00:00Z, the entity file itself (the JSON with the pointers and metadata) counts too. The `ADR_51_ENTITY_FILE_TIMESTAMP` environment variable (milliseconds since the epoch) changes that date; it must have the same value on every node, or nodes will disagree on which entities are valid.
+
 ## Usage
 
 ### Basic Usage

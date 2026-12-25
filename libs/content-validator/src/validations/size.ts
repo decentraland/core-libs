@@ -14,9 +14,9 @@ import type {
 
 /**
  * The byte size of the entity file itself (the JSON holding the pointers and all metadata), which is
- * stored and uploaded under the entity's own hash (entity.id). Prefers the uploaded bytes (present on
- * the deploy/sync path, where the whole bundle is in `files`) and falls back to the stored size for an
- * already-persisted entity. Returns undefined if neither is available, so the caller fails the
+ * stored and uploaded under the entity's own hash (entity.id). Prefers the uploaded bytes (the entity
+ * file is in `files` on the deploy and sync paths, even when sync passes no content files) and falls
+ * back to the stored size for an already-persisted entity. Returns undefined if neither is available, so the caller fails the
  * deployment rather than silently undercount — matching how calculateDeploymentSize treats a content
  * file whose size it cannot resolve.
  */

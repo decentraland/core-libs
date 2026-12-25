@@ -26,6 +26,7 @@ describe('when validating deployment size', () => {
         const bodyBuffer = Buffer.alloc(2.1 * 1024 * 1024)
         const hash = await hashV1(bodyBuffer)
         const entity = buildEntity({
+          timestamp: ADR_45_TIMESTAMP - 1,
           pointers: ['P1'],
           content: [{ file: 'body.png', hash }],
           metadata: { avatars: [{ avatar: { snapshots: { body: hash } } }] }
@@ -52,6 +53,7 @@ describe('when validating deployment size', () => {
         const bodyBuffer = Buffer.alloc(2.1 * 1024 * 1024)
         const hash = await hashV1(bodyBuffer)
         const entity = buildEntity({
+          timestamp: ADR_45_TIMESTAMP - 1,
           pointers: ['P1', 'P2'],
           content: [{ file: 'body.png', hash }],
           metadata: { avatars: [{ avatar: { snapshots: { body: hash } } }] }
@@ -220,6 +222,41 @@ describe('when validating deployment size', () => {
         expect(result.errors).toContain(
           'The deployment is too big. The maximum allowed size per pointer is 2 MB for profile. You can upload up to 2097152 bytes but you tried to upload 2202009.'
         )
+      })
+    })
+
+    describe('and the content and the entity file fit separately but not together', () => {
+      let result: ValidationResponse
+
+      beforeEach(async () => {
+        const entity = buildEntity({ content: [{ file: 'C', hash: 'C' }], timestamp, pointers: ['P1'] }, entityId)
+        const files = buildFiles(['C', 1.5], [entityId, 1])
+        const deployment = buildDeployment({ entity, files })
+        const validateFn = createSizeValidateFn(buildComponents())
+        result = await validateFn(deployment)
+      })
+
+      it('should return an error reporting the sum of both sizes', () => {
+        expect(result.ok).toBe(false)
+        expect(result.errors).toContain(
+          'The deployment is too big. The maximum allowed size per pointer is 2 MB for profile. You can upload up to 2097152 bytes but you tried to upload 2621440.'
+        )
+      })
+    })
+
+    describe('and the content and the entity file fit together', () => {
+      let result: ValidationResponse
+
+      beforeEach(async () => {
+        const entity = buildEntity({ content: [{ file: 'C', hash: 'C' }], timestamp, pointers: ['P1'] }, entityId)
+        const files = buildFiles(['C', 1], [entityId, 0.5])
+        const deployment = buildDeployment({ entity, files })
+        const validateFn = createSizeValidateFn(buildComponents())
+        result = await validateFn(deployment)
+      })
+
+      it('should return ok', () => {
+        expect(result.ok).toBe(true)
       })
     })
 

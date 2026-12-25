@@ -79,6 +79,8 @@ export const PROFILE_IDENTITY_TIMESTAMP = parseTimestamp(process.env.PROFILE_IDE
  * referenced content files were counted and the entity file was free — which let metadata (never a
  * content file, and unbounded by the schemas) bypass the cap. Defaults to a future date so the new
  * rule can be rolled out without rejecting anything already deployed; override via env to change it.
+ * The value must be the same on every node, and every node must run a version with this rule by then:
+ * otherwise some accept an over-cap entity that others reject on sync, and they serve different content.
  * 1801440000000 = 2027-02-01T00:00:00Z
  * @public
  */
